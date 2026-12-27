@@ -518,13 +518,13 @@ func fwUpInstance(st *State, in *Instance) error {
 	if !have("iptables") || !have("ip") {
 		return errors.New("实例分流需要 iptables 和 ip 命令")
 	}
-	if out, err := runOut("ip", "-4", "route", "show", "table", strconv.Itoa(in.RouteTable)); err != nil || strings.TrimSpace(out) != "" {
-		return fmt.Errorf("IPv4 路由表 %d 已被占用", in.RouteTable)
+	if err := requireEmptyRouteTable("4", in.RouteTable); err != nil {
+		return err
 	}
 	ipv6 := hasIPv6()
 	if ipv6 {
-		if out, err := runOut("ip", "-6", "route", "show", "table", strconv.Itoa(in.RouteTable)); err != nil || strings.TrimSpace(out) != "" {
-			return fmt.Errorf("IPv6 路由表 %d 已被占用", in.RouteTable)
+		if err := requireEmptyRouteTable("6", in.RouteTable); err != nil {
+			return err
 		}
 	}
 	if out, err := runOut("ip", "-4", "rule", "show"); err == nil && strings.Contains(out, fmt.Sprintf("fwmark 0x%x", in.FwMark)) {
@@ -568,6 +568,21 @@ func fwUpInstance(st *State, in *Instance) error {
 		}
 	}
 	return nil
+}
+
+func requireEmptyRouteTable(family string, table int) error {
+	out, err := runOut("ip", "-"+family, "route", "show", "table", strconv.Itoa(table))
+	if err == nil && strings.TrimSpace(out) == "" {
+		return nil
+	}
+	if err != nil && strings.Contains(out, "FIB table does not exist") {
+		// iproute2 reports an absent, unused table as an error on some distros.
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("检查 IPv%d 路由表 %d 失败：%s", map[string]int{"4": 4, "6": 6}[family], table, strings.TrimSpace(out))
+	}
+	return fmt.Errorf("IPv%d 路由表 %d 已被占用", map[string]int{"4": 4, "6": 6}[family], table)
 }
 
 func fwUpFamily(in *Instance, family, mark string) error {

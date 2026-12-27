@@ -304,3 +304,37 @@ func TestInstanceFirewallUsesOnlyItsChainsAndTun(t *testing.T) {
 		t.Fatalf("alpha cleanup touched beta/global chains: %s", cleanup)
 	}
 }
+
+func TestRequireEmptyRouteTableAcceptsMissingTableAndRejectsOccupied(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("route table commands are Linux system tools")
+	}
+	dir := t.TempDir()
+	ip := filepath.Join(dir, "ip")
+	script := `#!/bin/sh
+case "$TSB_IP_MODE" in
+  missing) echo "Error: ipv4: FIB table does not exist"; exit 2 ;;
+  occupied) echo "local 0.0.0.0/0 dev lo"; exit 0 ;;
+  failure) echo "RTNETLINK answers: Operation not permitted"; exit 2 ;;
+  empty) exit 0 ;;
+esac
+`
+	if err := os.WriteFile(ip, []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, mode := range []string{"missing", "empty"} {
+		t.Setenv("TSB_IP_MODE", mode)
+		if err := requireEmptyRouteTable("4", 38892); err != nil {
+			t.Errorf("mode %s should be accepted as empty: %v", mode, err)
+		}
+	}
+	t.Setenv("TSB_IP_MODE", "occupied")
+	if err := requireEmptyRouteTable("4", 38892); err == nil || !strings.Contains(err.Error(), "已被占用") {
+		t.Errorf("occupied table should be rejected, got %v", err)
+	}
+	t.Setenv("TSB_IP_MODE", "failure")
+	if err := requireEmptyRouteTable("4", 38892); err == nil || !strings.Contains(err.Error(), "Operation not permitted") {
+		t.Errorf("other route errors should be reported, got %v", err)
+	}
+}
