@@ -5,10 +5,10 @@
 在 Linux Tsubasa 服务端执行：
 
 ```sh
-tsb-server instance create beta
+tsb-server instance
 ```
 
-按提示输入名称、监听地址/端口、TUN 名称和隧道网段。程序检查 managed 实例端口、当前 UDP/TCP 端口占用、TUN 名称、主机已有路由及隧道子网重叠，并生成独立配置和 systemd template。创建时显示一次新实例密码，请保存供客户端配置。
+在菜单中选“添加实例”，按提示输入实例 ID、名称、监听地址/端口、TUN 名称和隧道网段。程序会检查端口占用、TUN 名称、主机已有路由及隧道子网重叠，并生成独立配置和 systemd template。创建时显示一次新实例密码，请保存供客户端配置。主菜单中的“多实例管理”也会打开这个菜单。
 
 检查并启动：
 

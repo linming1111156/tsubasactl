@@ -1327,7 +1327,7 @@ EOF
 			8) do_update ;;
 			9) do_svc_menu ;;
 			10) do_uninstall; exit 0 ;;
-			11) do_instance list ;;
+			11) do_instance ;;
 			0|q) exit 0 ;;
 			*) continue ;;
 		esac

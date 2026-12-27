@@ -15,12 +15,13 @@ import (
 
 func instanceUsage() {
 	fmt.Fprintln(os.Stderr, `用法：
-  tsb instance list
-  tsb instance create [id]
-  tsb instance show <id>
-  tsb instance edit <id>
-  tsb instance delete <id>
-  tsb instance start|stop|restart|status <id>`)
+  tsb-server instance                          打开多实例管理菜单
+  tsb-server instance list
+  tsb-server instance create [id]
+  tsb-server instance show <id>
+  tsb-server instance edit <id>
+  tsb-server instance delete <id>
+  tsb-server instance start|stop|restart|status <id>`)
 }
 
 func instanceMain(args []string) int {
@@ -37,7 +38,11 @@ func instanceMain(args []string) int {
 		fail("读取实例状态失败：%v", err)
 		return 1
 	}
-	if len(args) == 0 || args[0] == "list" || args[0] == "ls" {
+	if len(args) == 0 {
+		instanceMenu(s)
+		return 0
+	}
+	if args[0] == "list" || args[0] == "ls" {
 		printInstances(s)
 		return 0
 	}
@@ -102,6 +107,65 @@ func instanceMain(args []string) int {
 		instanceUsage()
 		return 1
 	}
+}
+
+func instanceMenu(s *stores) {
+	for {
+		hr()
+		fmt.Fprintln(os.Stderr, "Tsubasa 多实例管理")
+		printInstances(s)
+		choice := choose([]string{
+			"添加实例", "查看实例详情", "启动实例", "停止实例", "重启实例", "修改实例设置", "删除实例",
+		}, 0)
+		if choice < 0 {
+			return
+		}
+		if choice == 0 {
+			if err := createInstance(s, ""); err != nil {
+				fail("创建实例失败：%v", err)
+			}
+			continue
+		}
+		in := selectInstance(s)
+		if in == nil {
+			continue
+		}
+		var err error
+		switch choice {
+		case 1:
+			printInstance(in, s.policy(in.RoutePolicyID))
+			printInstanceStatus(in)
+		case 2, 3, 4:
+			actions := []string{"start", "stop", "restart"}
+			err = controlInstance(s, in.ID, actions[choice-2])
+		case 5:
+			err = editInstance(s, in.ID)
+		case 6:
+			err = deleteInstance(s, in.ID)
+		}
+		if err != nil {
+			fail("实例操作失败：%v", err)
+		}
+		if updated, loadErr := loadStores(); loadErr == nil {
+			s = updated
+		}
+	}
+}
+
+func selectInstance(s *stores) *Instance {
+	if len(s.instances.Instances) == 0 {
+		info("还没有实例")
+		return nil
+	}
+	items := make([]string, 0, len(s.instances.Instances))
+	for _, in := range s.instances.Instances {
+		items = append(items, in.ID+" — "+in.Name)
+	}
+	idx := choose(items, 0)
+	if idx < 0 {
+		return nil
+	}
+	return s.instances.Instances[idx]
 }
 
 func policyMain(args []string) int {
@@ -243,6 +307,9 @@ func createInstance(s *stores, requestedID string) error {
 	}
 	if out, err := runOut("/usr/local/bin/tsubasa-tun", "-h"); err != nil || !strings.Contains(out, "-tun ") {
 		return errors.New("当前 Tsubasa 引擎没有可验证的 -tun 设备名参数；请先更新到支持命名 TUN 的版本")
+	}
+	if requestedID == "" {
+		requestedID = ask("实例 ID（英文/数字，可直接回车自动生成）", uniqueInstanceID(s, "instance"))
 	}
 	id := uniqueInstanceID(s, requestedID)
 	if requestedID != "" && id != requestedID {
