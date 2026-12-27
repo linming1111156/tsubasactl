@@ -50,25 +50,46 @@ type Outbound struct {
 }
 
 type Rule struct {
-	Label string   `json:"label,omitempty"`
-	Items []string `json:"items"`
-	Out   string   `json:"out"`
+	ID       string   `json:"id,omitempty"`
+	Label    string   `json:"label,omitempty"`
+	Items    []string `json:"items"`
+	Out      string   `json:"out"`
+	Priority int      `json:"priority,omitempty"`
+	Enabled  bool     `json:"enabled,omitempty"`
 }
 
 type State struct {
-	Enabled   bool        `json:"enabled"`
-	RedirPort int         `json:"redir_port,omitempty"`
-	TestPort  int         `json:"test_port,omitempty"`
-	TestPass  string      `json:"test_pass,omitempty"`
-	TunDev    string      `json:"tun_dev,omitempty"`
-	IP4       string      `json:"ip4,omitempty"`
-	IP6       string      `json:"ip6,omitempty"`
-	Outbounds []*Outbound `json:"outbounds,omitempty"`
-	Rules     []*Rule     `json:"rules,omitempty"`
-	Final     string      `json:"final,omitempty"`
+	Enabled    bool        `json:"enabled"`
+	RedirPort  int         `json:"redir_port,omitempty"`
+	TestPort   int         `json:"test_port,omitempty"`
+	TestPass   string      `json:"test_pass,omitempty"`
+	TunDev     string      `json:"tun_dev,omitempty"`
+	IP4        string      `json:"ip4,omitempty"`
+	IP6        string      `json:"ip6,omitempty"`
+	Outbounds  []*Outbound `json:"outbounds,omitempty"`
+	Rules      []*Rule     `json:"rules,omitempty"`
+	Final      string      `json:"final,omitempty"`
+	instanceID string
 }
 
 func loadState() *State {
+	if err := ensureMultiInstanceState(); err == nil {
+		if s, err := loadStores(); err == nil {
+			if in := s.defaultInstance(); in != nil {
+				if st := policyState(s.policy(in.RoutePolicyID), in); st != nil {
+					return st
+				}
+			}
+			if exists(instancesPath) {
+				warn("多实例数据中没有 default 实例，旧 route 命令已停用")
+				return &State{RedirPort: defRedirV4, TunDev: "tsub0", Final: "direct", instanceID: "__missing_default__"}
+			}
+		} else {
+			warn("多实例状态读取失败，尝试旧状态：%v", err)
+		}
+	} else {
+		warn("多实例迁移/读取失败，尝试旧状态：%v", err)
+	}
 	st := &State{
 		RedirPort: defRedirV4,
 		TunDev:    "tsub0",
@@ -96,11 +117,10 @@ func loadState() *State {
 }
 
 func (st *State) save() error {
-	b, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		return err
+	if st.instanceID != "" {
+		return savePolicyState(st)
 	}
-	return writeFileAtomic(statePath, b, 0600)
+	return st.saveLegacy(statePath)
 }
 
 func writeFileAtomic(path string, data []byte, mode os.FileMode) error {

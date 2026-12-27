@@ -14,7 +14,7 @@ case "$(uname -m)" in
     *) echo "暂不支持架构 $(uname -m)"; exit 1 ;;
 esac
 
-url="https://github.com/byJoey/tsubasactl/releases/latest/download/tsb-${os}-${arch}"
+url="https://github.com/linming1111156/tsubasactl/releases/latest/download/tsb-${os}-${arch}"
 
 # 优先装进 PATH 里当前用户可直接写的目录，免 root
 pick_dir() {

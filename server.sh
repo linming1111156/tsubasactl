@@ -15,7 +15,7 @@ ROUTE_BIN="/usr/local/libexec/tsubasa-route"
 SVC_NAME="tsubasa-tun"
 TSB_GROUP="tsubasa"
 TS_REPO="AFK-in-RL/tsubasa"
-RELEASE_BASE="https://github.com/byJoey/tsubasactl/releases/latest/download"
+RELEASE_BASE="https://github.com/linming1111156/tsubasactl/releases/latest/download"
 SCRIPT_URL="${RELEASE_BASE}/server.sh"
 FW_TAG="tsubasa-allow"
 
@@ -1195,6 +1195,11 @@ do_route() {
 	"$ROUTE_BIN" server-route "$@"
 }
 
+do_instance() {
+	ensure_route_helper
+	"$ROUTE_BIN" instance "$@"
+}
+
 do_reset_password() {
 	load_meta
 	[ -n "$TS_PORT" ] || { warn "还没安装 Tsubasa"; return 0; }
@@ -1307,6 +1312,7 @@ menu() {
   8. 更新 tsubasa-tun
   9. 服务：重启 / 停止 / 启动 / 日志
   10. 彻底卸载
+  11. 多实例管理
   0. 退出
 EOF
 		_pick=$(ask "请选择" "")
@@ -1321,6 +1327,7 @@ EOF
 			8) do_update ;;
 			9) do_svc_menu ;;
 			10) do_uninstall; exit 0 ;;
+			11) do_instance list ;;
 			0|q) exit 0 ;;
 			*) continue ;;
 		esac
@@ -1339,6 +1346,7 @@ Tsubasa 独立一键安装与管理脚本
   tsb mode                   切换伪装模式、限速与尾包修复
   tsb tail-repair [on|off]   一键开启 / 关闭尾包修复（关闭省中小包流量）
   tsb route [子命令]         服务端出站分流（on|off|status|warp|out|rule|final）
+  tsb instance [子命令]      多实例管理（list|create|show|edit|delete|start|stop|restart|status）
   tsb reset                  重置密码
   tsb update                 更新 tsubasa-tun 与分流组件
   tsb restart|stop|start|log
@@ -1374,6 +1382,7 @@ main() {
 		mode|tune) do_tune_mode ;;
 		tail-repair|tailrepair|tr) shift; do_tail_repair "$@" ;;
 		route) shift; do_route "$@" ;;
+		instance) shift; do_instance "$@" ;;
 		reset) do_reset_password ;;
 		update) do_update ;;
 		restart|stop|start) svc_do "$1" && ok "已执行 $1" ;;

@@ -10,13 +10,13 @@
 要求 Linux VPS、root 登录且宿主机开启 `/dev/net/tun`，支持 amd64 和 arm64。已在 Debian 和 Ubuntu 实测，脚本也适配 CentOS、Alma、Rocky 和 Alpine，详情见下方实测范围。
 
 ```sh
-curl -fsSL https://github.com/byJoey/tsubasactl/releases/latest/download/server.sh | sh -s -- install
+curl -fsSL https://github.com/linming1111156/tsubasactl/releases/latest/download/server.sh | sh -s -- install
 ```
 
 Alpine 默认没有 curl，换成 wget：
 
 ```sh
-wget -qO- https://github.com/byJoey/tsubasactl/releases/latest/download/server.sh | sh -s -- install
+wget -qO- https://github.com/linming1111156/tsubasactl/releases/latest/download/server.sh | sh -s -- install
 ```
 
 装完后会输出 `tsubasa://` 分享链接以及 `yamabiko.toml` 的代理模式和全局 TUN 模式两套配置模板，一并存放在权限为 `0600` 的 `/etc/tsubasa/client.txt`。同时脚本会安装到 `/usr/local/bin/tsb`，平时直接敲命令管理：
@@ -38,22 +38,29 @@ tsb uninstall              # 彻底卸载并清理防火墙与分流规则
 非交互安装需要把环境变量写在管道右侧 `sh` 前面。`TSUBASA_LOOK` 可选 `quic` 或 `obfs`，`TSUBASA_MODE` 可选 `direct` 或 `mapped`，`TSUBASA_TAIL_REPAIR` 填 `0` 可关闭尾包修复省流量：
 
 ```sh
-curl -fsSL https://github.com/byJoey/tsubasactl/releases/latest/download/server.sh | \
+curl -fsSL https://github.com/linming1111156/tsubasactl/releases/latest/download/server.sh | \
   TSUBASA_LOOK=quic TSUBASA_PORT=25000 TSUBASA_MODE=direct sh -s -- install
 ```
 
 ### 服务端出站分流与尾包修复开关
 
 - **尾包修复开关（`tsb tail-repair off` / `on`）**：`tsubasa-tun 312.25+` 默认开启 `tail-repair` 给短突发末尾预发修复包换更低尾延迟；小流量 VPS 执行 `tsb tail-repair off` 可一键关闭，实测能省下近两成中小包冗余流量
-- **服务端出站分流（`tsb route`）**：不开启分流时不下载额外组件、不跑任何常驻进程、不写一条规则，零开销；开启后按需拉取独立 `sing-box` 与 MetaCubeX `.srs` 规则集，通过 `tsubasa-tun` 专属系统组透明接管出站 TCP，支持一键注册免费 Cloudflare WARP、粘贴导入 14 种代理链接（`vless`/`vmess`/`trojan`/`ss`/`hysteria2`/`tuic`/`anytls`/`wireguard`/`socks5`/`http`、`IP:端口:用户:密码` 及 JSON）以及 AI、Google、流媒体等常用分流预设
-- **一键关闭分流（`tsb route off`）**：立即清空全部 `TSUBASA_ROUTE` 防火墙转发规则并停掉独立 `tsubasa-route` 服务，保留已配好的 WARP、落地和规则配置，随时可 `tsb route on` 重新开启
+- **服务端实例与独立分流**：`tsb instance create` 为每个实例生成独立 TUN 名称、隧道网段、配置、systemd 服务和路由策略；每实例运行独立 sing-box，TUN TCP/UDP 用 TProxy 分流，`streams` 产生的本机 TCP 按实例组重定向
+- **路由策略**：多个实例可以引用同一策略；独立策略分别保存规则、出口和默认出口。应用共享策略时会显示关联实例预览并逐个更新，不会清理其他实例的防火墙链
+- **旧版兼容**：首次使用实例/路由管理时，把旧 route state 迁移到默认实例和策略，备份状态、旧配置、服务文件和可读取的防火墙规则；旧 `tsb route ...` 命令继续指向默认实例
 
 ```sh
 tsb route warp                          # 一键注册免费 Cloudflare WARP
 tsb route rule preset ai warp           # 把 AI 相关域名分流到 WARP
 tsb route on                            # 开启服务端分流
-tsb route off                           # 关闭服务端分流（清规则停服务，保留配置）
+tsb route off                           # 关闭默认实例分流，保留配置
+tsb instance create beta                # 交互创建第二个 Tsubasa 实例
+tsb instance start beta                 # 单独启动第二个实例
+tsb route add beta                      # 编辑 beta 的独立出口与分流规则
+tsb instance list                       # 查看所有实例状态
 ```
+
+更多步骤见[多实例使用说明](docs/multi-instance-usage.md)、[架构说明](docs/multi-instance-architecture.md)和[迁移说明](docs/multi-instance-migration.md)。
 
 ### 安装脚本会做什么
 
@@ -68,14 +75,14 @@ tsb route off                           # 关闭服务端分流（清规则停�
 ### macOS 与 Linux
 
 ```sh
-curl -fsSL https://github.com/byJoey/tsubasactl/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/linming1111156/tsubasactl/releases/latest/download/install.sh | sh
 ```
 
 脚本按系统架构从 Releases 下载 `tsb`，不需要 root，依次尝试装进 `/opt/homebrew/bin` 或 `/usr/local/bin`，均不可写时落到 `~/.local/bin` 并在不在 `PATH` 时给出提示。升级 `tsb` 本身重跑这条命令即可。
 
 ### Windows
 
-到 [Releases](https://github.com/byJoey/tsubasactl/releases/latest) 下载 `tsb-windows-amd64.exe`，可改名为 `tsb.exe` 后在 PowerShell 里运行。Windows 版本目前属于实验性构建，暂未在真机完成实测。
+到 [Releases](https://github.com/linming1111156/tsubasactl/releases/latest) 下载 `tsb-windows-amd64.exe`，可改名为 `tsb.exe` 后在 PowerShell 里运行。Windows 版本目前属于实验性构建，暂未在真机完成实测。
 
 ### 常用命令
 

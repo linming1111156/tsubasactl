@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -319,7 +320,12 @@ func routeRules(st *State) (rules []any, sets []any) {
 	usedSet := map[string]bool{}
 	var setTags []string
 	needResolve, wantV4, wantV6 := false, false, false
-	for _, r := range st.Rules {
+	ordered := append([]*Rule(nil), st.Rules...)
+	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Priority > ordered[j].Priority })
+	for _, r := range ordered {
+		if r == nil || (!r.Enabled && r.ID != "") {
+			continue
+		}
 		t := ruleTarget(st, r.Out)
 		if t == nil {
 			continue
@@ -401,7 +407,7 @@ func routeRules(st *State) (rules []any, sets []any) {
 	}
 	for _, tag := range setTags {
 		kind, name, _ := strings.Cut(tag, "-")
-		sets = append(sets, map[string]any{"type": "local", "tag": tag, "format": "binary", "path": ruleFile(kind, name)})
+		sets = append(sets, map[string]any{"type": "local", "tag": tag, "format": "binary", "path": ruleFileFor(st, kind, name)})
 	}
 	return rules, sets
 }
@@ -424,7 +430,18 @@ var ruleSrcs = []string{
 
 func ruleFile(kind, name string) string { return rulesDir + "/" + kind + "-" + name + ".srs" }
 
-func fetchRuleSet(kind, name string) (bool, error) {
+func rulesDirFor(st *State) string {
+	if st != nil && st.instanceID != "" {
+		return instanceRouteRulesDir(st.instanceID)
+	}
+	return rulesDir
+}
+
+func ruleFileFor(st *State, kind, name string) string {
+	return filepath.Join(rulesDirFor(st), kind+"-"+name+".srs")
+}
+
+func fetchRuleSet(st *State, kind, name string) (bool, error) {
 	var last error
 	notFound := 0
 	c := &http.Client{Timeout: 60 * time.Second}
@@ -448,7 +465,7 @@ func fetchRuleSet(kind, name string) (bool, error) {
 			last = errors.New("下载到的不是规则集文件")
 			continue
 		}
-		f := ruleFile(kind, name)
+		f := ruleFileFor(st, kind, name)
 		if old, err := os.ReadFile(f); err == nil && bytes.Equal(old, b) {
 			now := time.Now()
 			os.Chtimes(f, now, now)
@@ -490,11 +507,11 @@ func usedSets(st *State) [][2]string {
 func ensureRuleSets(st *State) error {
 	var errs []string
 	for _, s := range usedSets(st) {
-		if exists(ruleFile(s[0], s[1])) {
+		if exists(ruleFileFor(st, s[0], s[1])) {
 			continue
 		}
-		os.MkdirAll(rulesDir, 0755)
-		if _, err := fetchRuleSet(s[0], s[1]); err != nil {
+		os.MkdirAll(rulesDirFor(st), 0755)
+		if _, err := fetchRuleSet(st, s[0], s[1]); err != nil {
 			errs = append(errs, err.Error())
 		}
 	}
@@ -508,19 +525,20 @@ func ensureRuleSets(st *State) error {
 func cleanRuleSets(st *State) {
 	keep := map[string]bool{}
 	for _, s := range usedSets(st) {
-		keep[filepath.Base(ruleFile(s[0], s[1]))] = true
+		keep[filepath.Base(ruleFileFor(st, s[0], s[1]))] = true
 	}
-	fs, err := os.ReadDir(rulesDir)
+	dir := rulesDirFor(st)
+	fs, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
 	for _, f := range fs {
 		if !keep[f.Name()] {
-			os.Remove(filepath.Join(rulesDir, f.Name()))
+			os.Remove(filepath.Join(dir, f.Name()))
 		}
 	}
 	if len(keep) == 0 {
-		os.Remove(rulesDir)
+		os.Remove(dir)
 	}
 }
 
@@ -529,11 +547,11 @@ func refreshRuleSets(st *State, maxAge time.Duration) (int, error) {
 	n := 0
 	var errs []string
 	for _, s := range usedSets(st) {
-		f := ruleFile(s[0], s[1])
+		f := ruleFileFor(st, s[0], s[1])
 		if fi, err := os.Stat(f); err == nil && time.Since(fi.ModTime()) < maxAge {
 			continue
 		}
-		changed, err := fetchRuleSet(s[0], s[1])
+		changed, err := fetchRuleSet(st, s[0], s[1])
 		if err != nil {
 			errs = append(errs, err.Error())
 		} else if changed {

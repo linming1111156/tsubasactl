@@ -40,9 +40,9 @@ func TestSBConfigGeneration(t *testing.T) {
 		TestPass:  "testpass",
 		Outbounds: []*Outbound{
 			{
-				Name:   "warp",
-				Kind:   "WARP 免费版",
-				Server: "162.159.192.1:2408",
+				Name:     "warp",
+				Kind:     "WARP 免费版",
+				Server:   "162.159.192.1:2408",
 				Endpoint: true,
 				Config: map[string]any{
 					"type": "wireguard",

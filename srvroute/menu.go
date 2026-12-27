@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -352,7 +353,7 @@ func addRule(st *State, rawItems, target, label string) error {
 		return err
 	}
 	prev := append([]*Rule(nil), st.Rules...)
-	st.Rules = append(st.Rules, &Rule{Label: label, Items: itemStrings(its), Out: target})
+	st.Rules = append(st.Rules, &Rule{ID: randLabel(12), Label: label, Items: itemStrings(its), Out: target, Enabled: true})
 	if err := tryConfig(st); err != nil {
 		st.Rules = prev
 		return err
@@ -381,14 +382,16 @@ func toggleSwitch(st *State, target bool) error {
 			_ = st.save()
 			return err
 		}
-		ok("服务端分流已开启（透明接管 tsubasa-tun 组出站 TCP 与 tsub0，零回环）")
+		ok("实例 %s 的分流已开启（TUN TCP/UDP 与 streams TCP 按实例隔离）", first(st.instanceID, "default"))
 		return nil
 	}
+	previous := st.Enabled
 	st.Enabled = false
 	if err := applyRoute(st); err != nil {
+		st.Enabled = previous
 		return err
 	}
-	ok("服务端分流已关闭（防火墙规则已清零、sing-box 已停止，已配出站和规则均保留）")
+	ok("实例 %s 的分流已关闭，规则与出口保留", first(st.instanceID, "default"))
 	return nil
 }
 
@@ -398,7 +401,7 @@ func interactiveMenu(st *State) {
 		printStatus(st)
 		hr()
 		toggleLabel := "开启服务端分流（立即接管出站生效）"
-		if st.Enabled && svcActive(svcRoute) {
+		if st.Enabled && svcActive(routeServiceForState(st)) {
 			toggleLabel = "关闭服务端分流（清规则停服务，保留配置）"
 		}
 		idx := choose([]string{
@@ -497,6 +500,15 @@ func usageRoute() {
 	fmt.Fprint(os.Stderr, `Tsubasa 服务端出站分流（独立 sing-box 透明分流，关闭即零开销）
 用法：
   tsb route                        打开交互分流菜单
+  tsb route list                   列出实例
+  tsb route show <instance-id>     查看实例分流
+  tsb route add|edit <instance-id> 编辑实例策略
+  tsb route delete <instance-id>   清空该实例策略
+  tsb route apply <instance-id>    应用实例策略
+  tsb route policy list            列出策略
+  tsb route policy create [id]     创建策略
+  tsb route policy edit <id>       编辑策略（更新所有引用实例）
+  tsb route policy delete <id>     删除未被引用的策略
   tsb route on | off               一键开启 / 关闭服务端分流
   tsb route status                 查看分流状态、出站与规则
   tsb route warp [WARP+授权码]     一键注册免费 WARP（可选绑授权码）
@@ -515,6 +527,19 @@ func usageRoute() {
 
 // Main 是 `tsb server-route ...` 的统一入口
 func Main(args []string) int {
+	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
+		usageRoute()
+		return 0
+	}
+	if len(args) > 0 && args[0] == "instance" {
+		return instanceMain(args[1:])
+	}
+	if len(args) == 0 || (args[0] != "uninstall" && !(args[0] == "fw-down" && len(args) == 1)) {
+		if err := ensureMultiInstanceState(); err != nil {
+			fail("实例状态不可用：%v", err)
+			return 1
+		}
+	}
 	st := loadState()
 	if len(args) == 0 {
 		interactiveMenu(st)
@@ -526,6 +551,97 @@ func Main(args []string) int {
 		return 0
 	case "status-line":
 		fmt.Println(statusLineStr(st))
+		return 0
+	case "list", "ls":
+		s, err := loadStores()
+		if err != nil {
+			fail("读取实例失败：%v", err)
+			return 1
+		}
+		printInstances(s)
+		return 0
+	case "show":
+		if len(args) < 2 {
+			fail("用法：tsb route show <instance-id>")
+			return 1
+		}
+		s, err := loadStores()
+		if err != nil || s.instance(args[1]) == nil {
+			fail("找不到实例 %s", args[1])
+			return 1
+		}
+		in := s.instance(args[1])
+		printStatus(policyState(s.policy(in.RoutePolicyID), in))
+		return 0
+	case "apply":
+		if len(args) < 2 {
+			fail("用法：tsb route apply <instance-id>")
+			return 1
+		}
+		s, err := loadStores()
+		if err != nil || s.instance(args[1]) == nil {
+			fail("找不到实例 %s", args[1])
+			return 1
+		}
+		in := s.instance(args[1])
+		state := policyState(s.policy(in.RoutePolicyID), in)
+		if err := applyRoute(state); err != nil {
+			fail("应用策略失败：%v", err)
+			return 1
+		}
+		ok("实例 %s 的策略已应用", in.ID)
+		return 0
+	case "policy":
+		return policyMain(args[1:])
+	case "add", "edit":
+		if len(args) < 2 {
+			fail("用法：tsb route %s <instance-id>", args[0])
+			return 1
+		}
+		s, err := loadStores()
+		if err != nil || s.instance(args[1]) == nil {
+			fail("找不到实例 %s", args[1])
+			return 1
+		}
+		in := s.instance(args[1])
+		interactiveMenu(policyState(s.policy(in.RoutePolicyID), in))
+		return 0
+	case "delete", "del":
+		if len(args) < 2 {
+			fail("用法：tsb route delete <instance-id>")
+			return 1
+		}
+		s, err := loadStores()
+		if err != nil || s.instance(args[1]) == nil {
+			fail("找不到实例 %s", args[1])
+			return 1
+		}
+		in := s.instance(args[1])
+		oldPolicy := in.RoutePolicyID
+		if !confirm("清空实例 "+in.ID+" 的分流规则并使用新的独立策略？", false) {
+			return 1
+		}
+		newID := uniqueInstanceID(&stores{policies: s.policies}, "cleared-"+in.ID)
+		now := time.Now().UTC()
+		p := &RoutingPolicy{ID: newID, Name: in.Name + "（空策略）", DefaultOutbound: "direct", CreatedAt: now, UpdatedAt: now}
+		s.policies.Policies = append(s.policies.Policies, p)
+		in.RoutePolicyID = p.ID
+		in.UpdatedAt = now
+		if err := s.save(); err != nil {
+			fail("保存策略失败：%v", err)
+			return 1
+		}
+		unit := instanceRouteService(in.ID)
+		if in.ID == "default" && !exists(instanceSBPath(in.ID)) {
+			unit = svcRoute
+		}
+		_ = run("systemctl", "disable", "--now", unit)
+		fwDownInstance(in)
+		if policyUsers(s, oldPolicy) == 0 {
+			s.policies.Policies = removePolicy(s.policies.Policies, oldPolicy)
+			_ = s.save()
+		}
+		ok("实例 %s 已切换到独立空策略", in.ID)
 		return 0
 	case "status":
 		printStatus(st)
@@ -543,12 +659,32 @@ func Main(args []string) int {
 		}
 		return 0
 	case "fw-up":
+		if len(args) > 1 {
+			s, err := loadStores()
+			if err != nil || s.instance(args[1]) == nil {
+				fail("找不到实例 %s", args[1])
+				return 1
+			}
+			in := s.instance(args[1])
+			if err := fwUpInstance(policyState(s.policy(in.RoutePolicyID), in), in); err != nil {
+				fail("实例防火墙设置失败：%v", err)
+				return 1
+			}
+			return 0
+		}
 		if err := fwUp(st); err != nil {
 			fail("%v", err)
 			return 1
 		}
 		return 0
 	case "fw-down":
+		if len(args) > 1 {
+			if s, err := loadStores(); err == nil {
+				fwDownInstance(s.instance(args[1]))
+				return 0
+			}
+			return 1
+		}
 		fwDown()
 		return 0
 	case "uninstall":

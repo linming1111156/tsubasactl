@@ -27,6 +27,8 @@ func usage() {
   tsb status                   查看当前状态
   tsb test [--speed]           测出口 IP 与延迟（加 --speed 顺带跑 10MB 测速）
   tsb setup                    一键配置第三方客户端（sing-box / Clash / v2rayN）
+  tsb instance                 管理 Linux 服务端 Tsubasa 实例
+  tsb route                    管理 Linux 服务端实例分流
   tsb setup <客户端> new [路径]     路径 1：零配置生成完整可用配置
   tsb setup <客户端> patch [路径]   路径 2：备份并无损修改已有配置
   tsb guide                    打印 v2rayN / Clash Verge 分流与防回环配置
@@ -377,6 +379,10 @@ func main() {
 	args := os.Args[1:]
 	if len(args) > 0 {
 		switch args[0] {
+		case "route":
+			os.Exit(srvroute.Main(args[1:]))
+		case "instance":
+			os.Exit(srvroute.Main(append([]string{"instance"}, args[1:]...)))
 		case "server-route":
 			os.Exit(srvroute.Main(args[1:]))
 		case "-h", "--help", "help":
