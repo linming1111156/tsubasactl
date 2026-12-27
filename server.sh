@@ -10,7 +10,7 @@ CONF_FILE="$CONF_DIR/exit.toml"
 META_FILE="$CONF_DIR/meta.env"
 INFO_FILE="$CONF_DIR/client.txt"
 BIN_PATH="/usr/local/bin/tsubasa-tun"
-CTL_PATH="/usr/local/bin/tsb"
+CTL_PATH="/usr/local/bin/tsb-server"
 ROUTE_BIN="/usr/local/libexec/tsubasa-route"
 SVC_NAME="tsubasa-tun"
 TSB_GROUP="tsubasa"
@@ -1155,7 +1155,7 @@ do_tail_repair() {
 			fi
 			;;
 		*)
-			die "用法：tsb tail-repair [on|off|toggle]"
+			die "用法：tsb-server tail-repair [on|off|toggle]"
 			;;
 	esac
 	apply_service
@@ -1339,18 +1339,18 @@ usage() {
 	cat <<'EOF'
 Tsubasa 独立一键安装与管理脚本
 用法：
-  tsb                        打开管理菜单
-  tsb install                安装 Tsubasa 服务端
-  tsb info                   查看分享链接与 Yamabiko 配置
-  tsb port                   修改监听端口
-  tsb mode                   切换伪装模式、限速与尾包修复
-  tsb tail-repair [on|off]   一键开启 / 关闭尾包修复（关闭省中小包流量）
-  tsb route [子命令]         服务端出站分流（on|off|status|warp|out|rule|final）
-  tsb instance [子命令]      多实例管理（list|create|show|edit|delete|start|stop|restart|status）
-  tsb reset                  重置密码
-  tsb update                 更新 tsubasa-tun 与分流组件
-  tsb restart|stop|start|log
-  tsb uninstall              彻底卸载
+  tsb-server                        打开管理菜单
+  tsb-server install                安装 Tsubasa 服务端
+  tsb-server info                   查看分享链接与 Yamabiko 配置
+  tsb-server port                   修改监听端口
+  tsb-server mode                   切换伪装模式、限速与尾包修复
+  tsb-server tail-repair [on|off]   一键开关尾包修复
+  tsb-server route [子命令]         服务端出站分流
+  tsb-server instance [子命令]      多实例管理
+  tsb-server reset                  重置密码
+  tsb-server update                 更新 tsubasa-tun 与分流组件
+  tsb-server restart|stop|start|log
+  tsb-server uninstall              彻底卸载
 
 非交互环境变量（配合 install 使用）：
   TSUBASA_LOOK=quic|obfs     伪装模式（默认 quic 偷站）

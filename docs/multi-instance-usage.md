@@ -5,7 +5,7 @@
 在 Linux Tsubasa 服务端执行：
 
 ```sh
-tsb instance create beta
+tsb-server instance create beta
 ```
 
 按提示输入名称、监听地址/端口、TUN 名称和隧道网段。程序检查 managed 实例端口、当前 UDP/TCP 端口占用、TUN 名称、主机已有路由及隧道子网重叠，并生成独立配置和 systemd template。创建时显示一次新实例密码，请保存供客户端配置。
@@ -13,18 +13,18 @@ tsb instance create beta
 检查并启动：
 
 ```sh
-tsb instance list
-tsb instance show beta
-tsb instance start beta
-tsb instance status beta
+tsb-server instance list
+tsb-server instance show beta
+tsb-server instance start beta
+tsb-server instance status beta
 ```
 
 停止、重启和删除只作用于指定实例：
 
 ```sh
-tsb instance stop beta
-tsb instance restart beta
-tsb instance delete beta
+tsb-server instance stop beta
+tsb-server instance restart beta
+tsb-server instance delete beta
 ```
 
 删除前必须先停止 Tsubasa 与该实例的 route unit。若其他实例仍引用该策略，删除实例会保留共享策略。
@@ -34,28 +34,28 @@ tsb instance delete beta
 每个新实例会有自己的策略。进入目标实例的交互菜单：
 
 ```sh
-tsb route add beta
+tsb-server route add beta
 ```
 
 先添加代理出口（WARP 或导入代理链接），再添加规则，例如 `openai.com` 指向刚添加的出口；未匹配规则的出口由策略默认去向设置。最后在菜单里开启分流。开启/更新前会显示实例、TUN、端口和将改动的服务/规则，并要求确认。
 
-旧命令仍指向默认实例。例如 `tsb route rule preset ai warp` 修改默认策略。
+旧命令仍指向默认实例。例如 `tsb-server route rule preset ai warp` 修改默认策略。
 
 ## 策略共享
 
 查看策略：
 
 ```sh
-tsb route policy list
+tsb-server route policy list
 ```
 
 创建策略：
 
 ```sh
-tsb route policy create office
+tsb-server route policy create office
 ```
 
-运行 `tsb instance edit beta`，将其绑定到所需策略。共享策略编辑时，应用预览会列出所有引用实例，并分别更新它们。删除仍被实例引用的策略会被拒绝。
+运行 `tsb-server instance edit beta`，将其绑定到所需策略。共享策略编辑时，应用预览会列出所有引用实例，并分别更新它们。删除仍被实例引用的策略会被拒绝。
 
 ## 文件位置
 

@@ -2,7 +2,7 @@
 
 ## 触发时机
 
-第一次运行 `tsb instance ...` 或 `tsb route ...` 时，管理程序检查 `/etc/tsubasa/instances.json` 和 `policies.json`。如果两者尚不存在，便把现有单实例状态迁移成 `default` 实例和 `default-policy` 策略。
+第一次运行 `tsb-server instance ...` 或 `tsb-server route ...` 时，管理程序检查 `/etc/tsubasa/instances.json` 和 `policies.json`。如果两者尚不存在，便把现有单实例状态迁移成 `default` 实例和 `default-policy` 策略。
 
 ## 迁移内容
 
@@ -23,4 +23,4 @@
 
 ## 命令兼容
 
-旧 `tsb route on/off/status/warp/out/rule/final` 操作迁移后的默认实例及其策略。新增实例不会改变默认实例的数据。共享策略只在用户明确把多个实例绑定到相同 policy ID 后生效。
+旧 `tsb-server route on/off/status/warp/out/rule/final` 操作迁移后的默认实例及其策略。新增实例不会改变默认实例的数据。共享策略只在用户明确把多个实例绑定到相同 policy ID 后生效。

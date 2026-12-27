@@ -19,20 +19,20 @@ Alpine 默认没有 curl，换成 wget：
 wget -qO- https://github.com/linming1111156/tsubasactl/releases/latest/download/server.sh | sh -s -- install
 ```
 
-装完后会输出 `tsubasa://` 分享链接以及 `yamabiko.toml` 的代理模式和全局 TUN 模式两套配置模板，一并存放在权限为 `0600` 的 `/etc/tsubasa/client.txt`。同时脚本会安装到 `/usr/local/bin/tsb`，平时直接敲命令管理：
+装完后会输出 `tsubasa://` 分享链接以及 `yamabiko.toml` 的代理模式和全局 TUN 模式两套配置模板，一并存放在权限为 `0600` 的 `/etc/tsubasa/client.txt`。同时脚本会安装服务端命令 `/usr/local/bin/tsb-server`，与客户端命令 `tsb` 分开：
 
 ```sh
-tsb                        # 打开管理菜单
-tsb info                   # 重新查看分享链接和客户端配置
-tsb port                   # 修改端口或切换单多端口模式
-tsb mode                   # 切换伪装模式、出口限速与尾包修复
-tsb tail-repair on|off     # 一键开关尾包修复（关闭可省近两成中小包流量）
-tsb route                  # 服务端出站分流（WARP / 落地代理 / 规则 / 开关）
-tsb route on|off           # 一键开启 / 关闭服务端分流（关闭即零开销）
-tsb reset                  # 重置密码
-tsb update                 # 更新 tsubasa-tun 与分流组件
-tsb log                    # 查看日志
-tsb uninstall              # 彻底卸载并清理防火墙与分流规则
+tsb-server                        # 打开管理菜单
+tsb-server info                   # 重新查看分享链接和客户端配置
+tsb-server port                   # 修改端口或切换单多端口模式
+tsb-server mode                   # 切换伪装模式、出口限速与尾包修复
+tsb-server tail-repair on|off     # 一键开关尾包修复（关闭可省近两成中小包流量）
+tsb-server route                  # 服务端出站分流（WARP / 落地代理 / 规则 / 开关）
+tsb-server route on|off           # 一键开启 / 关闭服务端分流（关闭即零开销）
+tsb-server reset                  # 重置密码
+tsb-server update                 # 更新 tsubasa-tun 与分流组件
+tsb-server log                    # 查看日志
+tsb-server uninstall              # 彻底卸载并清理防火墙与分流规则
 ```
 
 非交互安装需要把环境变量写在管道右侧 `sh` 前面。`TSUBASA_LOOK` 可选 `quic` 或 `obfs`，`TSUBASA_MODE` 可选 `direct` 或 `mapped`，`TSUBASA_TAIL_REPAIR` 填 `0` 可关闭尾包修复省流量：
@@ -44,20 +44,20 @@ curl -fsSL https://github.com/linming1111156/tsubasactl/releases/latest/download
 
 ### 服务端出站分流与尾包修复开关
 
-- **尾包修复开关（`tsb tail-repair off` / `on`）**：`tsubasa-tun 312.25+` 默认开启 `tail-repair` 给短突发末尾预发修复包换更低尾延迟；小流量 VPS 执行 `tsb tail-repair off` 可一键关闭，实测能省下近两成中小包冗余流量
-- **服务端实例与独立分流**：`tsb instance create` 为每个实例生成独立 TUN 名称、隧道网段、配置、systemd 服务和路由策略；每实例运行独立 sing-box，TUN TCP/UDP 用 TProxy 分流，`streams` 产生的本机 TCP 按实例组重定向
+- **尾包修复开关（`tsb-server tail-repair off` / `on`）**：`tsubasa-tun 312.25+` 默认开启 `tail-repair` 给短突发末尾预发修复包换更低尾延迟；小流量 VPS 执行 `tsb-server tail-repair off` 可一键关闭，实测能省下近两成中小包冗余流量
+- **服务端实例与独立分流**：`tsb-server instance create` 为每个实例生成独立 TUN 名称、隧道网段、配置、systemd 服务和路由策略；每实例运行独立 sing-box，TUN TCP/UDP 用 TProxy 分流，`streams` 产生的本机 TCP 按实例组重定向
 - **路由策略**：多个实例可以引用同一策略；独立策略分别保存规则、出口和默认出口。应用共享策略时会显示关联实例预览并逐个更新，不会清理其他实例的防火墙链
-- **旧版兼容**：首次使用实例/路由管理时，把旧 route state 迁移到默认实例和策略，备份状态、旧配置、服务文件和可读取的防火墙规则；旧 `tsb route ...` 命令继续指向默认实例
+- **旧版兼容**：首次使用实例/路由管理时，把旧 route state 迁移到默认实例和策略，备份状态、旧配置、服务文件和可读取的防火墙规则；旧 `tsb-server route ...` 命令继续指向默认实例
 
 ```sh
-tsb route warp                          # 一键注册免费 Cloudflare WARP
-tsb route rule preset ai warp           # 把 AI 相关域名分流到 WARP
-tsb route on                            # 开启服务端分流
-tsb route off                           # 关闭默认实例分流，保留配置
-tsb instance create beta                # 交互创建第二个 Tsubasa 实例
-tsb instance start beta                 # 单独启动第二个实例
-tsb route add beta                      # 编辑 beta 的独立出口与分流规则
-tsb instance list                       # 查看所有实例状态
+tsb-server route warp                          # 一键注册免费 Cloudflare WARP
+tsb-server route rule preset ai warp           # 把 AI 相关域名分流到 WARP
+tsb-server route on                            # 开启服务端分流
+tsb-server route off                           # 关闭默认实例分流，保留配置
+tsb-server instance create beta                # 交互创建第二个 Tsubasa 实例
+tsb-server instance start beta                 # 单独启动第二个实例
+tsb-server route add beta                      # 编辑 beta 的独立出口与分流规则
+tsb-server instance list                       # 查看所有实例状态
 ```
 
 更多步骤见[多实例使用说明](docs/multi-instance-usage.md)、[架构说明](docs/multi-instance-architecture.md)和[迁移说明](docs/multi-instance-migration.md)。
@@ -131,7 +131,7 @@ tsb setup v2rayn patch                 # 自动定位并修改本机 v2rayN（�
 - `tsb` 暂不支持经由中继链 `via=` 的节点
 - `tsubasa-tun` 经宿主机内核 NAT 出网，流转发默认只拦回环和链路本地地址，不拦 `10.0.0.0/8` 等私有网段，也不做 BT 拦截
 - `look = "quic"` 对陌生流量不校验 SNI 直接透传到回落目标，自定义回落站不要填 Cloudflare 域名，避免服务器被当作 CF 反代 IP 使用
-- 服务端和客户端命令都叫 `tsb`，不要在同一台 Linux 机器上同时安装两者，否则 `/usr/local/bin/tsb` 会互相覆盖
+- 服务端管理命令为 `tsb-server`，客户端命令为 `tsb`，可在同一台 Linux 机器上共存
 - 上游 Tsubasa 与 Yamabiko 建仓不久且仍在高频迭代，握手尚未经外部安全审计
 
 ## 自己编译

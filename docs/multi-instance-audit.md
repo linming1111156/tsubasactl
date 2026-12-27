@@ -35,7 +35,7 @@ Tsubasa 服务端安装脚本也只生成一个固定的 `tsubasa-tun.service` �
 
 ## 分流规则匹配
 
-CLI 入口在 `main.go` 把 `server-route` 交给 `srvroute.Main()`；`tsb route` 的子命令由 `srvroute/menu.go` 提供。`loadState()` 每次从同一个状态文件读取唯一状态。规则以顺序列表保存，每项有 `Label`、`Items`、`Out`；目前没有 ID、priority、enabled 等字段。
+服务端 CLI 入口由 `server.sh` 安装为 `tsb-server`，再把 `route` 和 `instance` 子命令交给 `srvroute.Main()`；分流子命令由 `srvroute/menu.go` 提供。`loadState()` 每次从同一个状态文件读取唯一状态。规则以顺序列表保存，每项有 `Label`、`Items`、`Out`；目前没有 ID、priority、enabled 等字段。
 
 `routeRules()` 将项目规则转换为 sing-box `domain`、`domain_suffix`、`domain_keyword`、`domain_regex`、`ip_cidr`、本地 `rule_set` 等字段及 outbound/reject 目标；配置开头启用 sniff，最终未匹配流量由 `route.final` 决定。匹配的 domain/IP 规则目前没有入口条件，因而对所有进入这一 sing-box 配置的流量共享。
 
@@ -56,7 +56,7 @@ CLI 入口在 `main.go` 把 `server-route` 交给 `srvroute.Main()`；`tsb route
 1. `srvroute/state.go`：将硬编码路径和全局 `State` 拆成可寻址实例/策略数据，保留旧文件读取入口用于兼容迁移。
 2. `srvroute/engine.go`：sing-box 配置生成、check、启动/停止/重启、端口探测、systemd unit、IPv4/IPv6 防火墙挂接与清理全部接受实例上下文；删除对全局链/服务的破坏性清理假设。
 3. `srvroute/route.go`：把规则编译从单一 State 拆为策略输入，并支持按入口限定匹配；共享策略时避免重复出口与规则集路径覆盖。
-4. `srvroute/menu.go` 与 `main.go`：增加实例与策略子命令，同时将旧 `tsb route ...` 映射到默认实例。
+4. `srvroute/menu.go` 与 `server.sh`：增加实例与策略子命令，同时将旧 `tsb-server route ...` 映射到默认实例；服务端命令名与客户端 `tsb` 分离。
 5. `server.sh`：实例创建/服务生命周期需要与现有固定 Tsubasa 配置和 unit 协调；当前安装/更新/卸载路径都按单实例工作，不能直接让新实例复用其固定文件。
 6. 迁移代码：备份旧 route state/config/unit 与防火墙现状，迁移失败可回滚，且旧服务不可在没有备份时移除。
 
