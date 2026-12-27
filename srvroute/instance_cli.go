@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -19,6 +20,7 @@ func instanceUsage() {
   tsb-server instance list
   tsb-server instance create [id]
   tsb-server instance show <id>
+  tsb-server instance connect <id> [公网IP或域名]
   tsb-server instance edit <id>
   tsb-server instance delete <id>
   tsb-server instance start|stop|restart|status <id>`)
@@ -73,6 +75,28 @@ func instanceMain(args []string) int {
 			printInstance(in, s.policy(in.RoutePolicyID))
 		}
 		return 0
+	case "connect", "link":
+		if len(args) < 2 {
+			fail("用法：tsb-server instance connect <id> [公网IP或域名]")
+			return 1
+		}
+		in := s.instance(args[1])
+		if in == nil {
+			fail("找不到实例 %s", args[1])
+			return 1
+		}
+		host := instancePublicHost()
+		if len(args) > 2 {
+			host = args[2]
+		}
+		if host == "" {
+			host = ask("客户端可访问的公网 IP 或域名", "")
+		}
+		if err := printInstanceConnection(in, host); err != nil {
+			fail("读取连接信息失败：%v", err)
+			return 1
+		}
+		return 0
 	case "edit":
 		if len(args) < 2 {
 			instanceUsage()
@@ -115,7 +139,7 @@ func instanceMenu(s *stores) {
 		fmt.Fprintln(os.Stderr, "Tsubasa 多实例管理")
 		printInstances(s)
 		choice := choose([]string{
-			"添加实例", "查看实例详情", "启动实例", "停止实例", "重启实例", "修改实例设置", "删除实例",
+			"添加实例", "查看实例详情", "启动实例", "停止实例", "重启实例", "修改实例设置", "删除实例", "显示客户端连接信息",
 		}, 0)
 		if choice < 0 {
 			return
@@ -142,6 +166,12 @@ func instanceMenu(s *stores) {
 			err = editInstance(s, in.ID)
 		case 6:
 			err = deleteInstance(s, in.ID)
+		case 7:
+			host := instancePublicHost()
+			if host == "" {
+				host = ask("客户端可访问的公网 IP 或域名", "")
+			}
+			err = printInstanceConnection(in, host)
 		}
 		if err != nil {
 			fail("实例操作失败：%v", err)
@@ -166,6 +196,81 @@ func selectInstance(s *stores) *Instance {
 		return nil
 	}
 	return s.instances.Instances[idx]
+}
+
+func instancePublicHost() string {
+	for _, key := range []string{"TS_IP4", "TS_IP6"} {
+		if value, err := configString(filepath.Join(baseDir, "meta.env"), key); err == nil && value != "" {
+			return strings.Trim(value, "[]")
+		}
+	}
+	return ""
+}
+
+func printInstanceConnection(in *Instance, host string) error {
+	if host == "" {
+		return errors.New("未找到公网地址，请使用 instance connect <id> <公网IP或域名>")
+	}
+	password, err := configString(in.ConfigPath, "password")
+	if err != nil {
+		return err
+	}
+	link := instanceShareURI(in, password, host)
+	clientAddrs, err := clientTunnelAddresses(in.TunnelSubnet)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("【实例 %s 分享链接】\n%s\n\n", in.ID, link)
+	fmt.Printf("客户端导入命令：tsb add '%s'\n", link)
+	fmt.Printf("客户端 TUN 地址：%s\n", clientAddrs)
+	fmt.Printf("请确保 VPS 防火墙和云安全组已放行 UDP %d。\n", in.ListenPort)
+	fmt.Println("Yamabiko TUN 配置可用：")
+	fmt.Printf("nodes = [%q]\ntun-addr = %q\ncontrol = %q\npaths = 1\nhop = %q\n\n[fec]\nenabled = true\n",
+		link, clientAddrs, "unix:yamabiko-"+in.ID+".sock", "10m")
+	return nil
+}
+
+func instanceShareURI(in *Instance, password, host string) string {
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	}
+	u := &url.URL{
+		Scheme:   "tsubasa",
+		User:     url.User(password),
+		Host:     net.JoinHostPort(host, strconv.Itoa(in.ListenPort)),
+		Fragment: cleanName(in.Name),
+	}
+	meta := filepath.Join(baseDir, "meta.env")
+	look, _ := configString(meta, "TS_LOOK")
+	query := url.Values{}
+	switch look {
+	case "quic":
+		if site, err := configString(meta, "TS_LOOK_SITE"); err == nil && site != "" {
+			query.Set("look", "quic")
+			query.Set("sni", site)
+		}
+	case "obfs":
+		query.Set("obfs", "tls")
+	}
+	u.RawQuery = query.Encode()
+	return u.String()
+}
+
+func clientTunnelAddresses(serverAddrs string) (string, error) {
+	parts := strings.Split(serverAddrs, ",")
+	clients := make([]string, 0, len(parts))
+	for _, raw := range parts {
+		prefix, err := netip.ParsePrefix(strings.TrimSpace(raw))
+		if err != nil {
+			return "", fmt.Errorf("无效隧道地址 %q：%w", raw, err)
+		}
+		addr := prefix.Addr().Next()
+		if !addr.IsValid() {
+			return "", fmt.Errorf("无法从 %s 生成客户端隧道地址", prefix)
+		}
+		clients = append(clients, netip.PrefixFrom(addr, prefix.Bits()).String())
+	}
+	return strings.Join(clients, ","), nil
 }
 
 func policyMain(args []string) int {

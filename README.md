@@ -46,7 +46,7 @@ curl -fsSL https://github.com/linming1111156/tsubasactl/releases/latest/download
 ### 服务端出站分流与尾包修复开关
 
 - **尾包修复开关（`tsb-server tail-repair off` / `on`）**：`tsubasa-tun 312.25+` 默认开启 `tail-repair` 给短突发末尾预发修复包换更低尾延迟；小流量 VPS 执行 `tsb-server tail-repair off` 可一键关闭，实测能省下近两成中小包冗余流量
-- **服务端实例与独立分流**：运行 `tsb-server instance` 打开菜单，选择“添加实例”即可进入创建向导；每个实例使用独立 TUN、隧道网段、配置、systemd 服务和路由策略。每实例运行独立 sing-box，TUN TCP/UDP 用 TProxy 分流，`streams` 产生的本机 TCP 按实例组重定向
+- **服务端实例与独立分流**：运行 `tsb-server instance` 打开菜单，选择“添加实例”进入创建向导，选择“显示客户端连接信息”输出该实例的分享链接和 TUN 配置；每个实例使用独立 TUN、隧道网段、配置、systemd 服务和路由策略。每实例运行独立 sing-box，TUN TCP/UDP 用 TProxy 分流，`streams` 产生的本机 TCP 按实例组重定向
 - **路由策略**：多个实例可以引用同一策略；独立策略分别保存规则、出口和默认出口。应用共享策略时会显示关联实例预览并逐个更新，不会清理其他实例的防火墙链
 - **旧版兼容**：首次使用实例/路由管理时，把旧 route state 迁移到默认实例和策略，备份状态、旧配置、服务文件和可读取的防火墙规则；旧 `tsb-server route ...` 命令继续指向默认实例
 

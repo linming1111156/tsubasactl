@@ -3,6 +3,7 @@ package srvroute
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -336,5 +337,24 @@ esac
 	t.Setenv("TSB_IP_MODE", "failure")
 	if err := requireEmptyRouteTable("4", 38892); err == nil || !strings.Contains(err.Error(), "Operation not permitted") {
 		t.Errorf("other route errors should be reported, got %v", err)
+	}
+}
+
+func TestInstanceClientConnectionInfoUsesPerInstanceAddressAndPassword(t *testing.T) {
+	in := testInstance("beta", "policy-beta", "tsb1", "10.91.2.1/24,fd91:2::1/64", 15301, 17892)
+	link := instanceShareURI(in, "secret@value", "2001:db8::10")
+	u, err := url.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Scheme != "tsubasa" || u.Host != "[2001:db8::10]:15301" || u.User.Username() != "secret@value" || u.Fragment != "beta" {
+		t.Fatalf("unexpected per-instance share URI: %#v", u)
+	}
+	got, err := clientTunnelAddresses(in.TunnelSubnet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "10.91.2.2/24,fd91:2::2/64" {
+		t.Fatalf("client tunnel addresses = %q", got)
 	}
 }

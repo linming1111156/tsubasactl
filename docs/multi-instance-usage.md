@@ -19,6 +19,16 @@ tsb-server instance start beta
 tsb-server instance status beta
 ```
 
+## 获取客户端连接配置
+
+默认实例仍可从 `tsb-server info` 查看分享链接。新实例在多实例菜单中选“显示客户端连接信息”，或执行：
+
+```sh
+tsb-server instance connect beta
+```
+
+它会输出分享链接、客户端 TUN 地址和 Yamabiko 配置片段。把链接复制到客户端执行 `tsb add '<分享链接>'` 即可添加为一个独立节点；要添加多个实例，分别导入各自链接，再用 `tsb use <节点名>` 切换。实例监听端口需要在 VPS 防火墙和云安全组放行 UDP。
+
 停止、重启和删除只作用于指定实例：
 
 ```sh
